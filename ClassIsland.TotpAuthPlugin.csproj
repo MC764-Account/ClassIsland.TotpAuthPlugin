@@ -1,18 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <!-- 默认面向 ClassIsland 2.1（.NET 8）；构建 2.2 时可传 -p:TargetFramework=net10.0 -p:CiSdkVersion=<2.2 版本> -->
+        <CiSdkVersion Condition="'$(CiSdkVersion)' == ''">2.1.0.1</CiSdkVersion>
+        <CiTargetFramework Condition="'$(CiTargetFramework)' == ''">net8.0</CiTargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <LangVersion>latest</LangVersion>
+        <TargetFramework>$(CiTargetFramework)</TargetFramework>
         <PlatformTarget>AnyCPU</PlatformTarget>
         <EnableDynamicLoading>true</EnableDynamicLoading>
         <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-        <Version>2.0.0.0</Version>
+        <Version>2.0.2.0</Version>
+        <!-- 面向 ClassIsland 2.2（.NET 10 / Avalonia 12）时启用新 API 分支 -->
+        <DefineConstants Condition="'$(CiTargetFramework)' == 'net10.0'">$(DefineConstants);CI_AVALONIA12</DefineConstants>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="ClassIsland.PluginSdk" Version="2.1.0.1">
+        <PackageReference Include="ClassIsland.PluginSdk" Version="$(CiSdkVersion)">
             <ExcludeAssets>runtime;native</ExcludeAssets>
         </PackageReference>
     </ItemGroup>

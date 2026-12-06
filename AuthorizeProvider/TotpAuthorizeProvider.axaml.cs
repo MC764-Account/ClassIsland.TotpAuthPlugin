@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -25,11 +26,14 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
 
     private bool _secretRevealed;
     private bool _checking;
+    private string _secretPlain = "";
     private DispatcherTimer? _countdownTimer;
 
     public TotpAuthorizeProvider()
     {
         InitializeComponent();
+        TextBoxCompat.SetPlaceholder(SecretBox, "2FA 密钥");
+        TextBoxCompat.SetPlaceholder(CodeBox, "6 位验证码");
         Unloaded += (_, _) => StopCountdown();
     }
 
@@ -44,13 +48,13 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
         if (IsEditingMode)
         {
             EnsureSecret();
-            SecretBox.Text = Settings.Secret;
+            SecretBox.Text = _secretPlain;
             ApplySecretMask();
             return;
         }
 
         CodeBox.MaxLength = Digits;
-        CodeBox.Watermark = $"{Digits} 位验证码";
+        TextBoxCompat.SetPlaceholder(CodeBox, $"{Digits} 位验证码");
         StartCountdown();
         var parentItem = this.FindAncestorOfType<ListBoxItem>();
         if (parentItem?.IsSelected == true)
@@ -105,20 +109,39 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
     }
 
     /// <summary>
-    /// 首次进入编辑模式时生成一个随机密钥；如果已有密钥则保持不变。
+    /// 读取并解密已保存的密钥；没有则生成一个，并保证设置里保存的是密文。
     /// </summary>
     private void EnsureSecret()
     {
-        if (string.IsNullOrWhiteSpace(Settings.Secret))
+        if (SecretCipher.IsProtected(Settings.Secret))
         {
-            Settings.Secret = TotpHelper.GenerateSecret();
-            return;
+            if (!SecretCipher.TryUnprotect(Settings.Secret, out var decrypted))
+            {
+                _secretPlain = "";
+                ShowEditError("原密钥无法解密，请重新生成密钥。");
+                return;
+            }
+
+            _secretPlain = decrypted;
+        }
+        else
+        {
+            // 兼容旧版本遗留的明文密钥
+            _secretPlain = Settings.Secret;
         }
 
-        if (TotpHelper.TryNormalizeSecret(Settings.Secret, out var normalized, out _))
+        if (TotpHelper.TryNormalizeSecret(_secretPlain, out var normalized, out _))
         {
-            Settings.Secret = normalized;
+            _secretPlain = normalized;
         }
+
+        if (string.IsNullOrWhiteSpace(_secretPlain))
+        {
+            _secretPlain = TotpHelper.GenerateSecret();
+        }
+
+        Settings.Secret = SecretCipher.Protect(_secretPlain);
+        HideEditError();
     }
 
     private void ApplySecretMask()
@@ -134,7 +157,7 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
             return;
         }
 
-        Settings.Secret = TotpHelper.NormalizeSecret(SecretBox.Text);
+        _secretPlain = TotpHelper.NormalizeSecret(SecretBox.Text);
         HideEditError();
     }
 
@@ -152,7 +175,7 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
 
     private async void CopySecret_OnClick(object? sender, RoutedEventArgs e)
     {
-        await CopyTextAsync(Settings.Secret);
+        await CopyTextAsync(_secretPlain);
     }
 
     private async void CopyOtpauthUri_OnClick(object? sender, RoutedEventArgs e)
@@ -163,14 +186,24 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
             return;
         }
 
-        Settings.Secret = normalized;
-        await CopyTextAsync(TotpHelper.BuildOtpauthUri(Settings));
+        _secretPlain = normalized;
+        var otpauthSettings = new TotpAuthorizeSettings
+        {
+            Secret = normalized,
+            Digits = Digits,
+            Period = Period,
+            Algorithm = Algorithm,
+            AccountName = Settings.AccountName,
+            Issuer = Settings.Issuer
+        };
+        await CopyTextAsync(TotpHelper.BuildOtpauthUri(otpauthSettings));
     }
 
     private void ConfirmRegenerate_OnClick(object? sender, RoutedEventArgs e)
     {
-        Settings.Secret = TotpHelper.GenerateSecret();
-        SecretBox.Text = Settings.Secret;
+        _secretPlain = TotpHelper.GenerateSecret();
+        Settings.Secret = SecretCipher.Protect(_secretPlain);
+        SecretBox.Text = _secretPlain;
         _secretRevealed = false;
         ApplySecretMask();
         HideEditError();
@@ -245,7 +278,7 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
         var secretBroken = false;
         try
         {
-            success = TotpHelper.Verify(input, Settings.Secret, Digits, Period, Algorithm);
+            success = TotpHelper.Verify(input, SecretCipher.UnprotectOrPlain(Settings.Secret), Digits, Period, Algorithm);
         }
         catch (FormatException)
         {
@@ -255,7 +288,7 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
         if (secretBroken)
         {
             CodeBox.Text = "";
-            CodeBox.Watermark = "认证密钥无效，请重新设置";
+            TextBoxCompat.SetPlaceholder(CodeBox, "认证密钥无效，请重新设置");
             CodeBox.Classes.Set("invalid", true);
             _checking = false;
             return;
@@ -269,7 +302,7 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
         }
 
         CodeBox.Text = "";
-        CodeBox.Watermark = "验证码不正确，请重试";
+        TextBoxCompat.SetPlaceholder(CodeBox, "验证码不正确，请重试");
         CodeBox.Classes.Set("invalid", true);
         CodeBox.IsEnabled = false;
         await Task.Delay(RandomNumberGenerator.GetInt32(800, 2000));
@@ -281,7 +314,7 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
     private void ResetInvalidState()
     {
         CodeBox.Classes.Set("invalid", false);
-        CodeBox.Watermark = $"{Digits} 位验证码";
+        TextBoxCompat.SetPlaceholder(CodeBox, $"{Digits} 位验证码");
     }
 
     private void ShowEditError(string message)
@@ -311,7 +344,8 @@ public partial class TotpAuthorizeProvider : AuthorizeProviderControlBase<TotpAu
             return false;
         }
 
-        Settings.Secret = normalized;
+        _secretPlain = normalized;
+        Settings.Secret = SecretCipher.Protect(normalized);
         Settings.Digits = Digits;
         Settings.Period = Period;
         Settings.Algorithm = Algorithm;

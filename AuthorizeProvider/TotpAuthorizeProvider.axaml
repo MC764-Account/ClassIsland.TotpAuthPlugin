@@ -26,7 +26,6 @@
 
             <Grid ColumnDefinitions="*,Auto,Auto" Margin="0 4 0 0">
                 <TextBox x:Name="SecretBox"
-                         Watermark="2FA 密钥"
                          VerticalContentAlignment="Center"
                          PasswordChar="*"
                          TextChanged="SecretBox_OnTextChanged" />
@@ -62,8 +61,7 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
               IsVisible="{Binding !IsEditingMode, RelativeSource={RelativeSource FindAncestor, AncestorType=local:TotpAuthorizeProvider}}">
             <TextBox x:Name="CodeBox"
-                     Watermark="6 位验证码"
-                     MaxLength="6"
+                         MaxLength="6"
                      Height="42"
                      FontSize="18"
                      VerticalContentAlignment="Center"
