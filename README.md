@@ -26,13 +26,16 @@
 
 ```
 ClassIsland.TotpAuthPlugin
-├─ Plugin.cs                             插件入口，注册认证提供方
+├─ Plugin.cs                            插件入口，注册认证提供方
+├─ ClassIsland.TotpAuthPlugin.csproj    
 ├─ manifest.yml                         插件清单
-├─ Models/TotpAuthorizeSettings.cs      认证设置（密钥、位数、周期、算法）
+├─ Models/TotpAuthorizeSettings.cs      认证设置
 ├─ Helpers/TotpHelper.cs                TOTP 与 Base32 实现
 ├─ AuthorizeProvider/
-│  ├─ TotpAuthorizeProvider.axaml       界面：编辑模式显示密钥 / 验证模式是输入框 + 圆环倒计时
+│  ├─ TotpAuthorizeProvider.axaml       界面：编辑模式/验证模式
 │  ├─ TotpAuthorizeProvider.axaml.cs    交互逻辑
 │  └─ CountdownRing.cs                  圆环倒计时绘制（自绘弧线，无第三方依赖）
-└─ icon.png                             插件图标
+├─ README.md
+├─ LICENSE                              MIT 开源协议
+├─ icon.png                             插件图标
 ```
