@@ -1,0 +1,98 @@
+<ci:AuthorizeProviderControlBase x:TypeArguments="models:TotpAuthorizeSettings"
+                                 x:Class="ClassIsland.TotpAuthPlugin.AuthorizeProvider.TotpAuthorizeProvider"
+                                 xmlns="https://github.com/avaloniaui"
+                                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                                 xmlns:ci="http://classisland.tech/schemas/xaml/core"
+                                 xmlns:models="clr-namespace:ClassIsland.TotpAuthPlugin.Models"
+                                 xmlns:local="clr-namespace:ClassIsland.TotpAuthPlugin.AuthorizeProvider"
+                                 MinWidth="260"
+                                 Loaded="TotpAuthorizeProvider_OnLoaded">
+
+    <ci:AuthorizeProviderControlBase.Styles>
+        <Style Selector="TextBox.invalid">
+            <Setter Property="BorderBrush" Value="#C62828" />
+            <Setter Property="BorderThickness" Value="1.5" />
+        </Style>
+    </ci:AuthorizeProviderControlBase.Styles>
+
+    <StackPanel Margin="0 4 0 8" Spacing="6">
+
+        <!-- 编辑模式：显示密钥（默认打码，可手动显示明文） -->
+        <StackPanel Spacing="2"
+                    IsVisible="{Binding IsEditingMode, RelativeSource={RelativeSource FindAncestor, AncestorType=local:TotpAuthorizeProvider}}">
+            <TextBlock Text="2FA 验证器（TOTP）" FontWeight="SemiBold" />
+            <TextBlock TextWrapping="Wrap" Opacity="0.75"
+                       Text="用手机验证器应用（Google Authenticator、Microsoft Authenticator 等）手动输入下面的密钥，之后在这里输入应用生成的动态验证码。" />
+
+            <Grid ColumnDefinitions="*,Auto,Auto" Margin="0 4 0 0">
+                <TextBox x:Name="SecretBox"
+                         Watermark="2FA 密钥"
+                         VerticalContentAlignment="Center"
+                         PasswordChar="*"
+                         TextChanged="SecretBox_OnTextChanged" />
+                <Button x:Name="RevealButton" Grid.Column="1" Margin="6 0 0 0"
+                        Content="显示" Click="RevealButton_OnClick" />
+                <Button Grid.Column="2" Margin="6 0 0 0"
+                        Content="复制" Click="CopySecret_OnClick" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Content="重新生成密钥">
+                    <Button.Flyout>
+                        <Flyout>
+                            <StackPanel Spacing="8" MaxWidth="260">
+                                <TextBlock Text="重新生成密钥" FontWeight="Bold" />
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="重新生成后，原来的密钥和它生成的验证码都会失效，需要重新在验证器应用中添加。" />
+                                <Button Content="重新生成" Classes="accent"
+                                        Click="ConfirmRegenerate_OnClick" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button Content="复制 otpauth 链接" Click="CopyOtpauthUri_OnClick"
+                        ToolTip.Tip="复制后可直接粘贴到支持链接导入的验证器应用" />
+            </StackPanel>
+
+            <TextBlock x:Name="ErrorText" Foreground="IndianRed"
+                       IsVisible="False" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- 验证模式：输入框 + 右侧有效期倒计时 -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
+              IsVisible="{Binding !IsEditingMode, RelativeSource={RelativeSource FindAncestor, AncestorType=local:TotpAuthorizeProvider}}">
+            <TextBox x:Name="CodeBox"
+                     Watermark="6 位验证码"
+                     MaxLength="6"
+                     Height="42"
+                     FontSize="18"
+                     VerticalContentAlignment="Center"
+                     HorizontalAlignment="Stretch"
+                     TextChanged="CodeBox_OnTextChanged"
+                     KeyDown="CodeBox_OnKeyDown" />
+            <Grid Grid.Column="1" Width="44" Height="44" VerticalAlignment="Center"
+                  ToolTip.Tip="当前验证码剩余有效秒数">
+                <local:CountdownRing x:Name="CountdownRing"
+                                     Progress="1"
+                                     Thickness="3">
+                    <local:CountdownRing.Transitions>
+                        <Transitions>
+                            <BrushTransition Property="RingBrush" Duration="0:0:0.25" />
+                        </Transitions>
+                    </local:CountdownRing.Transitions>
+                </local:CountdownRing>
+                <TextBlock x:Name="CountdownText"
+                           Text="30"
+                           FontSize="12"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center">
+                    <TextBlock.Transitions>
+                        <Transitions>
+                            <BrushTransition Property="Foreground" Duration="0:0:0.25" />
+                        </Transitions>
+                    </TextBlock.Transitions>
+                </TextBlock>
+            </Grid>
+        </Grid>
+    </StackPanel>
+</ci:AuthorizeProviderControlBase>
