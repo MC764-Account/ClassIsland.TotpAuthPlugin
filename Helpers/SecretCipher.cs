@@ -4,9 +4,6 @@ using ClassIsland.Core;
 
 namespace ClassIsland.TotpAuthPlugin.Helpers;
 
-/// <summary>
-/// 用 AES-256-GCM 保护 2FA 密钥。设置里只保存密文，明文仅在内存中出现。
-/// </summary>
 public static class SecretCipher
 {
     private const string Prefix = "enc:v1:";
@@ -16,15 +13,9 @@ public static class SecretCipher
     private static readonly Lazy<byte[]> MasterKey =
         new(LoadOrCreateKey, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    /// <summary>
-    /// 判断字符串是否是本插件生成的密文。
-    /// </summary>
     public static bool IsProtected(string? value) =>
-        !string.IsNullOrEmpty(value) && value.StartsWith(Prefix, StringComparison.Ordinal);
+        !string.IsNullOrEmpty(value) && value.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// 把明文密钥加密成 <c>enc:v1:base64(nonce|cipher|tag)</c>。
-    /// </summary>
     public static string Protect(string plain)
     {
         if (string.IsNullOrEmpty(plain))
@@ -49,9 +40,6 @@ public static class SecretCipher
         return Prefix + Convert.ToBase64String(payload);
     }
 
-    /// <summary>
-    /// 尝试解密密文；不是密文或密钥不匹配时返回 <c>false</c>。
-    /// </summary>
     public static bool TryUnprotect(string? value, out string plain)
     {
         plain = string.Empty;
@@ -87,21 +75,50 @@ public static class SecretCipher
         }
     }
 
-    /// <summary>
-    /// 密文则解密，兼容旧版本遗留的明文。
-    /// </summary>
     public static string UnprotectOrPlain(string? value) =>
         TryUnprotect(value, out var plain) ? plain : value ?? string.Empty;
 
-    /// <summary>
-    /// 唯一的密钥位置：ClassIsland 配置目录下的 totp-auth.key。
-    /// 不再兼容任何旧位置。
-    /// </summary>
+    public static void EnsureMasterKey() => _ = MasterKey.Value;
+
     private static string KeyFilePath =>
-        Path.Combine(CommonDirectories.AppConfigPath, "totp-auth.key");
+        Path.Combine(CommonDirectories.AppConfigPath, "totp-auth.master");
+
+    public static void EnsureMigrated()
+    {
+        try
+        {
+            var directory = CommonDirectories.AppConfigPath;
+            var legacyPath = Path.Combine(directory, "totp-auth.key");
+            var targetPath = KeyFilePath;
+            if (File.Exists(targetPath) || !File.Exists(legacyPath))
+            {
+                return;
+            }
+
+            var bytes = File.ReadAllBytes(legacyPath);
+            if (bytes.Length != 32)
+            {
+                return;
+            }
+
+            var looksLikeText = bytes.All(b => b is 9 or 10 or 13 || b is >= 32 and < 127) &&
+                                (bytes.Contains((byte)'=') || bytes.Contains((byte)':'));
+            if (looksLikeText)
+            {
+                return;
+            }
+
+            File.Move(legacyPath, targetPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+
+        }
+    }
 
     private static byte[] LoadOrCreateKey()
     {
+        EnsureMigrated();
         try
         {
             var path = KeyFilePath;
@@ -113,6 +130,22 @@ public static class SecretCipher
                 if (existing.Length == 32)
                 {
                     return existing;
+                }
+
+                var trimmed = existing
+                    .SkipWhile(b => b is 0xEF or 0xBB or 0xBF)
+                    .ToArray();
+                var length = trimmed.Length;
+                while (length > 0 && trimmed[length - 1] is 10 or 13 or 32)
+                {
+                    length--;
+                }
+
+                if (length == 32)
+                {
+                    var repaired = trimmed[..32];
+                    File.WriteAllBytes(path, repaired);
+                    return repaired;
                 }
             }
 
@@ -127,8 +160,7 @@ public static class SecretCipher
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            // 配置目录不可写时的最后兜底：按机器/用户派生，不落盘。
-            // 注意这只保证重启后能解密，不提供跨机器恢复能力。
+
             var seed = $"{Environment.MachineName}|{Environment.UserName}|ClassIsland.TotpAuthPlugin.v1";
             return Rfc2898DeriveBytes.Pbkdf2(
                 Encoding.UTF8.GetBytes(seed), Encoding.UTF8.GetBytes("classisland-totp-salt"),

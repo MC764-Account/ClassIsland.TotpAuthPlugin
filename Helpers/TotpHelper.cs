@@ -4,24 +4,15 @@ using ClassIsland.TotpAuthPlugin.Models;
 
 namespace ClassIsland.TotpAuthPlugin.Helpers;
 
-/// <summary>
-/// TOTP（RFC 6238）实现，附带 RFC 4648 Base32 编解码。
-/// 只依赖 BCL，没有额外依赖。
 public static class TotpHelper
 {
     private const string Base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-    /// <summary>
-    /// 生成一个新的随机 Base32 密钥（默认 20 字节，即 32 个字符，符合 RFC 推荐长度）。
-    /// </summary>
     public static string GenerateSecret(int byteLength = 20)
     {
         return Base32Encode(RandomNumberGenerator.GetBytes(byteLength));
     }
 
-    /// <summary>
-    /// 规整密钥：去掉空格、连字符、等号与多余大小写差异。
-    /// </summary>
     public static string NormalizeSecret(string? secret)
     {
         if (string.IsNullOrWhiteSpace(secret))
@@ -43,9 +34,6 @@ public static class TotpHelper
         return builder.ToString();
     }
 
-    /// <summary>
-    /// 校验密钥是否合法。
-    /// </summary>
     public static bool TryNormalizeSecret(string? secret, out string normalized, out string error)
     {
         normalized = NormalizeSecret(secret);
@@ -104,7 +92,6 @@ public static class TotpHelper
         return output.ToString();
     }
 
-    /// <exception cref="FormatException">密钥包含非法字符时抛出。</exception>
     public static byte[] Base32Decode(string secret)
     {
         var cleaned = NormalizeSecret(secret);
@@ -132,9 +119,6 @@ public static class TotpHelper
         return output.ToArray();
     }
 
-    /// <summary>
-    /// 按指定时间点生成 TOTP 验证码。
-    /// </summary>
     public static string GenerateCode(string secret, int digits, int period, string algorithm,
         DateTimeOffset? timestamp = null)
     {
@@ -162,11 +146,8 @@ public static class TotpHelper
         return (binary % modulo).ToString($"D{digits}");
     }
 
-    /// <summary>
-    /// 校验用户输入的验证码。默认允许前后各 1 个时间步长的偏差，以容忍时钟误差。
-    /// </summary>
     public static bool Verify(string? code, string secret, int digits, int period, string algorithm,
-        int allowedDriftSteps = 1, DateTimeOffset? timestamp = null)
+        int graceSeconds = 0, DateTimeOffset? timestamp = null)
     {
         digits = Math.Clamp(digits, 6, 10);
         var input = NormalizeCode(code);
@@ -176,22 +157,33 @@ public static class TotpHelper
         }
 
         var now = timestamp ?? DateTimeOffset.UtcNow;
-        for (var i = -allowedDriftSteps; i <= allowedDriftSteps; i++)
+        if (Matches(now))
         {
-            var expected = GenerateCode(secret, digits, period, algorithm, now.AddSeconds(i * period));
-            if (CryptographicOperations.FixedTimeEquals(
-                    Encoding.ASCII.GetBytes(input), Encoding.ASCII.GetBytes(expected)))
-            {
-                return true;
-            }
+            return true;
         }
 
-        return false;
+        var grace = Math.Clamp(graceSeconds, 0, 30);
+        if (grace <= 0)
+        {
+            return false;
+        }
+
+        var elapsed = now.ToUnixTimeSeconds() % period;
+        if (elapsed > grace)
+        {
+            return false;
+        }
+
+        return Matches(now.AddSeconds(-period));
+
+        bool Matches(DateTimeOffset moment)
+        {
+            var expected = GenerateCode(secret, digits, period, algorithm, moment);
+            return CryptographicOperations.FixedTimeEquals(
+                Encoding.ASCII.GetBytes(input), Encoding.ASCII.GetBytes(expected));
+        }
     }
 
-    /// <summary>
-    /// 只保留数字字符，用于清洗用户输入。
-    /// </summary>
     public static string NormalizeCode(string? code)
     {
         if (string.IsNullOrEmpty(code))
@@ -211,8 +203,6 @@ public static class TotpHelper
         return builder.ToString();
     }
 
-    /// <summary>
-    /// 生成用于导入验证器应用的 otpauth:// 链接。
     public static string BuildOtpauthUri(TotpAuthorizeSettings settings)
     {
         var issuer = string.IsNullOrWhiteSpace(settings.Issuer) ? "ClassIsland" : settings.Issuer.Trim();

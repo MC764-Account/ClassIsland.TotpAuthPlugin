@@ -1,0 +1,65 @@
+<ci:SettingsPageBase x:Class="ClassIsland.TotpAuthPlugin.SettingsPages.DebugSettingsPage"
+                     xmlns="https://github.com/avaloniaui"
+                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                     xmlns:ci="http://classisland.tech/schemas/xaml/core"
+                     xmlns:controls="clr-namespace:FluentAvalonia.UI.Controls;assembly=FluentAvalonia">
+    <ScrollViewer>
+        <StackPanel Classes="settings-container animated-intro">
+            <controls:SettingsExpander IconSource="{ci:FluentIconSource &#xEF63;}"
+                                       Header="加密密钥"
+                                       Description="用主密钥保护凭据里保存的 2FA 密钥">
+                <controls:SettingsExpander.Footer>
+                    <ToggleSwitch x:Name="EncryptSwitch"
+                                  IsEnabled="False"
+                                  Focusable="False"
+                                  VerticalAlignment="Center" />
+                </controls:SettingsExpander.Footer>
+                <controls:SettingsExpanderItem x:Name="EncryptStateItem"
+                                               Description="加密后凭据里只存密文，解密后恢复明文">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="EncryptButton"
+                                Content="加密密钥"
+                                Click="EncryptButton_OnClick" />
+                        <Button x:Name="DecryptButton"
+                                Content="解密密钥"
+                                Click="DecryptButton_OnClick" />
+                    </StackPanel>
+                </controls:SettingsExpanderItem>
+            </controls:SettingsExpander>
+
+            <controls:SettingsExpander IconSource="{ci:FluentIconSource &#xEAF8;}"
+                                       Header="直接通过验证"
+                                       Description="谨慎操作">
+                <controls:SettingsExpander.Footer>
+                    <ToggleSwitch x:Name="DirectPassSwitch"
+                                  VerticalAlignment="Center"
+                                  IsCheckedChanged="DirectPassSwitch_OnIsCheckedChanged" />
+                </controls:SettingsExpander.Footer>
+            </controls:SettingsExpander>
+
+            <controls:SettingsExpander IconSource="{ci:FluentIconSource &#xF431;}"
+                                       Header="宽恕时长"
+                                       Description="验证码过期后可用多久">
+                <controls:SettingsExpander.Footer>
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="12"
+                                VerticalAlignment="Center">
+                        <Slider x:Name="GraceSlider"
+                                Width="180"
+                                Minimum="0"
+                                Maximum="30"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                VerticalAlignment="Center"
+                                ValueChanged="GraceSlider_OnValueChanged" />
+                        <TextBlock x:Name="GraceValueText"
+                                   Width="40"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Right"
+                                   Text="0 秒" />
+                    </StackPanel>
+                </controls:SettingsExpander.Footer>
+            </controls:SettingsExpander>
+        </StackPanel>
+    </ScrollViewer>
+</ci:SettingsPageBase>
